@@ -94,6 +94,12 @@
   .ex .sets { color: var(--lime); font-family: var(--head); font-size: 18px; white-space: nowrap; }
   .kcal { font-family: var(--head); font-size: 64px; font-weight: 700; line-height: 1; color: var(--lime); }
   .kcal span { font-size: 22px; color: var(--text); }
+  .bmi { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .bmi b { font-family: var(--head); font-size: 44px; line-height: 1; }
+  .bmi-tag { border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 700; }
+  .bmi-tag.ok { background: var(--lime); color: var(--on-lime); }
+  .bmi-tag.mid { background: #3a3a3a; color: var(--text); }
+  .bmi-tag.bad { background: var(--danger); color: #0b0b0b; }
   .macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
   .macro { background: var(--card2); border-radius: 16px; padding: 12px 4px; text-align: center; font-size: 13px; color: var(--hint); }
   .macro b { display: block; font-family: var(--head); font-size: 26px; }
@@ -160,6 +166,16 @@ function calc(p) {
   const carbs = Math.max((kcal - protein * 4 - fat * 9) / 4, 0);
   return { bmr: pyRound(b), tdee: pyRound(tdee), kcal: pyRound(kcal / 10) * 10,
            protein: pyRound(protein), fat: pyRound(fat), carbs: pyRound(carbs), floored };
+}
+
+// Индекс массы тела — как bmi() в fitbot/nutrition.py
+const BMI_LEVELS = [[16, "выраженный недостаток веса"], [18.5, "недостаток веса"], [25, "норма"],
+  [30, "избыточный вес"], [35, "ожирение 1 степени"], [40, "ожирение 2 степени"]];
+function bmiInfo(height, weight) {
+  const h2 = (height / 100) ** 2;
+  const value = Number((weight / h2).toFixed(1));
+  const hit = BMI_LEVELS.find(([top]) => value < top);
+  return { value, label: hit ? hit[1] : "ожирение 3 степени", low: pyRound(18.5 * h2), high: pyRound(24.9 * h2) };
 }
 
 // Продукты и 10 меню — сгенерированы из fitbot/nutrition.py, чтобы бот и приложение не расходились
@@ -525,8 +541,12 @@ function planTab() {
     <p class="disclaimer">${DISCLAIMER}</p>`, true);
 }
 
+function bmiTone(b) {
+  return b.label === "норма" ? "ok" : b.label.includes("ожирение") || b.label.includes("выраженный") ? "bad" : "mid";
+}
+
 function foodTab() {
-  const p = profile, n = calc(p);
+  const p = profile, n = calc(p), bm = bmiInfo(p.height, p.weight);
   const [menu, tot] = dayMenu(n.kcal, menuVariant);
   const pk = n.protein * 4, fk = n.fat * 9, ck = n.carbs * 4, sum = pk + fk + ck || 1;
   const tempo = p.goal === "cut" ? "📉 Здоровый темп — 0,5–1% веса в неделю. Быстрее — уходят мышцы, а не жир."
@@ -544,6 +564,13 @@ function foodTab() {
         <div class="macro"><b style="color:#8a8a8a">${n.carbs}</b>углеводы, г</div>
       </div>
       <p class="hint" style="margin:12px 0 0">Обмен в покое ${n.bmr} ккал · с тренировками ${n.tdee} ккал</p>
+    </div>
+    <div class="card">
+      <p class="hint">Индекс массы тела</p>
+      <div class="bmi"><b>${fmt(bm.value)}</b><span class="bmi-tag ${bmiTone(bm)}">${bm.label}</span></div>
+      <p class="hint" style="margin:10px 0 0">Норма для твоего роста: ${bm.low}–${bm.high} кг<br>${p.age < 18
+        ? "До 18 лет ИМТ оценивают по возрастным таблицам — эти границы для взрослых."
+        : "Если мышц много, ИМТ бывает завышен — это нормально."}</p>
     </div>
     ${n.floored ? `<div class="note">⚠️ Подняли калории до безопасного минимума — ниже есть не стоит.</div>` : ""}
     ${tempo ? `<div class="note">${tempo}</div>` : ""}
@@ -563,7 +590,7 @@ function foodTab() {
 function meTab() {
   const p = profile;
   const rows = [["Пол", SEXES[p.sex][0]], ["Возраст", p.age], ["Рост", fmt(p.height) + " см"], ["Вес", fmt(p.weight) + " кг"],
-    ["Цель", GOALS[p.goal][0]], ["Опыт", LEVELS[p.level][0]], ["Тренировок", p.days + " в неделю"], ["Тип", SPLITS[p.split || "auto"][0]], ["Где", PLACES[p.place][0]]];
+    ["ИМТ", fmt(bmiInfo(p.height, p.weight).value) + " · " + bmiInfo(p.height, p.weight).label], ["Цель", GOALS[p.goal][0]], ["Опыт", LEVELS[p.level][0]], ["Тренировок", p.days + " в неделю"], ["Тип", SPLITS[p.split || "auto"][0]], ["Где", PLACES[p.place][0]]];
   show(`
     <h1>Мой<br><span class="mark">профиль</span></h1>
     <div class="card">
